@@ -1,5 +1,5 @@
-{
-  "name": "react-persist-state",
+﻿{
+  "name": "react-persist-state-hook",
   "version": "1.0.1",
   "type": "module",
   "description": "A drop-in replacement for React.useState that persists state to localStorage with expiry, cross-tab sync, and SSR (Next.js) support.",
@@ -48,11 +48,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/coderboy061/react-persist-state"
+    "url": "https://github.com/coderboy061/react-persist-state-hook"
   },
-  "homepage": "https://github.com/coderboy061/react-persist-state#readme",
+  "homepage": "https://github.com/coderboy061/react-persist-state-hook#readme",
   "bugs": {
-    "url": "https://github.com/coderboy061/react-persist-state/issues"
+    "url": "https://github.com/coderboy061/react-persist-state-hook/issues"
   },
   "peerDependencies": {
     "react": ">=16.8.0"
@@ -84,3 +84,4 @@
     ]
   }
 }
+

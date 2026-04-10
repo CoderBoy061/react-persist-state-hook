@@ -1,4 +1,4 @@
-﻿# react-persist-state
+﻿# react-persist-state-hook
 
 A drop-in replacement for `React.useState` that automatically persists state to `localStorage` â€” with built-in support for expiry, cross-tab sync, and full SSR / Next.js compatibility.
 
@@ -21,15 +21,15 @@ No extra setup. No context providers. No wrappers. Just swap `useState` with `us
 ## Installation
 
 ```bash
-npm install react-persist-state
+npm install react-persist-state-hook
 ```
 
 ```bash
-yarn add react-persist-state
+yarn add react-persist-state-hook
 ```
 
 ```bash
-pnpm add react-persist-state
+pnpm add react-persist-state-hook
 ```
 
 ---
@@ -37,7 +37,7 @@ pnpm add react-persist-state
 ## Quick Start
 
 ```tsx
-import { usePersistentState } from "react-persist-state";
+import { usePersistentState } from "react-persist-state-hook";
 
 function ThemeToggle() {
   const [theme, setTheme] = usePersistentState("theme", "light");
@@ -119,7 +119,7 @@ If your example app is in a different repository, copy `FullFeaturesDemo.tsx`
 and change the import line to:
 
 ```tsx
-import { usePersistentState, type PersistOptions } from "react-persist-state";
+import { usePersistentState, type PersistOptions } from "react-persist-state-hook";
 ```
 
 ### Basic usage â€” persists across page reloads
@@ -306,4 +306,6 @@ MIT â€” see [LICENSE](./LICENSE) for details.
 ## Author
 
 **Debabrata Basak**
-[linkedin.com/in/coderboy061](https://linkedin.com/in/coderboy061) | [github.com/coderboy061/react-persist-state](https://github.com/coderboy061/react-persist-state)
+[linkedin.com/in/coderboy061](https://linkedin.com/in/coderboy061) | [github.com/coderboy061/react-persist-state-hook](https://github.com/coderboy061/react-persist-state-hook)
+
+
