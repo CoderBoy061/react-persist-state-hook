@@ -1,6 +1,6 @@
 {
   "name": "react-persist-state",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "description": "A drop-in replacement for React.useState that persists state to localStorage with expiry, cross-tab sync, and SSR (Next.js) support.",
   "sideEffects": false,
