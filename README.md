@@ -1,6 +1,6 @@
 ﻿# react-persist-state-hook
 
-A drop-in replacement for `React.useState` that automatically persists state to `localStorage` â€” with built-in support for expiry, cross-tab sync, and full SSR / Next.js compatibility.
+A drop-in replacement for `React.useState` that automatically persists state to `localStorage` with built-in support for expiry, cross-tab sync, and full SSR / Next.js compatibility.
 
 No extra setup. No context providers. No wrappers. Just swap `useState` with `usePersistentState` and your state survives page refreshes.
 
