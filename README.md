@@ -9,12 +9,12 @@ No extra setup. No context providers. No wrappers. Just swap `useState` with `us
 ## Features
 
 - **localStorage sync** state is automatically saved and restored across page reloads
-- **Expiry**  optionally auto-clear state after a set number of minutes
-- **Cross-tab sync**  state updates in real time across all open browser tabs
-- **SSR safe**  works in Next.js and any server-side rendering environment without throwing
-- **TypeScript first**  full generic type support out of the box
-- **Zero dependencies**  only React as a peer dependency
-- **Tiny**  under 2kb minified and gzipped
+- **Expiry** optionally auto-clear state after a set number of minutes
+- **Cross-tab sync** state updates in real time across all open browser tabs
+- **SSR safe** works in Next.js and any server-side rendering environment without throwing
+- **TypeScript first** full generic type support out of the box
+- **Zero dependencies** only React as a peer dependency
+- **Tiny** under 2kb minified and gzipped
 
 ---
 
@@ -119,7 +119,10 @@ If your example app is in a different repository, copy `FullFeaturesDemo.tsx`
 and change the import line to:
 
 ```tsx
-import { usePersistentState, type PersistOptions } from "react-persist-state-hook";
+import {
+  usePersistentState,
+  type PersistOptions,
+} from "react-persist-state-hook";
 ```
 
 ### Basic usage â€” persists across page reloads
@@ -307,5 +310,3 @@ MIT â€” see [LICENSE](./LICENSE) for details.
 
 **Debabrata Basak**
 [linkedin.com/in/coderboy061](https://linkedin.com/in/coderboy061) | [github.com/coderboy061/react-persist-state-hook](https://github.com/coderboy061/react-persist-state-hook)
-
-
