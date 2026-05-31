@@ -8,13 +8,14 @@ No extra setup. No context providers. No wrappers. Just swap `useState` with `us
 
 ## Features
 
-- **localStorage sync** state is automatically saved and restored across page reloads
-- **Expiry** optionally auto-clear state after a set number of minutes
-- **Cross-tab sync** state updates in real time across all open browser tabs
-- **SSR safe** works in Next.js and any server-side rendering environment without throwing
-- **TypeScript first** full generic type support out of the box
-- **Zero dependencies** only React as a peer dependency
-- **Tiny** under 2kb minified and gzipped
+- localStorage sync — state is automatically saved and restored across page reloads
+- Session storage support — store values only for the current browser tab session
+- Expiry — optionally auto-clear state after a set number of minutes
+- Cross-tab sync — state updates in real time across all open browser tabs
+- SSR safe — works in Next.js and any server-side rendering environment without throwing
+- TypeScript first — full generic type support out of the box
+- Zero dependencies — only React as a peer dependency
+- Tiny — under 2kb minified and gzipped
 
 ---
 
@@ -66,28 +67,38 @@ const [state, setState, clear] = usePersistentState(key, defaultValue, options);
 | -------------- | ---------------- | -------- | ----------------------------------------- |
 | `key`          | `string`         | Yes      | Unique localStorage key                   |
 | `defaultValue` | `T`              | Yes      | Initial value used when nothing is stored |
-| `options`      | `PersistOptions` | No       | Configuration â€” see below               |
+| `options`      | `PersistOptions` | No       | Configuration - see below                 |
 
 ### Returns
 
-| Value      | Type                          | Description                                                   |
-| ---------- | ----------------------------- | ------------------------------------------------------------- |
-| `state`    | `T`                           | Current state value                                           |
-| `setState` | `Dispatch<SetStateAction<T>>` | Same as React.useState setter â€” supports functional updates |
-| `clear`    | `() => void`                  | Removes the value from localStorage and resets to default     |
+| Value      | Type                          | Description                                                 |
+| ---------- | ----------------------------- | ----------------------------------------------------------- |
+| `state`    | `T`                           | Current state value                                         |
+| `setState` | `Dispatch<SetStateAction<T>>` | Same as React.useState setter - supports functional updates |
+| `clear`    | `() => void`                  | Removes the value from localStorage and resets to default   |
 
 ### Options
 
 | Option           | Type                   | Default          | Description                                 |
-| ---------------- | ---------------------- | ---------------- | ------------------------------------------- |
+| ---------------- | ---------------------- | ---------------- | ------------------------------------------- | -------------------------------------- |
 | `expiryMinutes`  | `number`               | `undefined`      | Auto-clear state after this many minutes    |
 | `syncAcrossTabs` | `boolean`              | `true`           | Sync state changes across open browser tabs |
+| `storageType`    | `"local"               | "session"`       | `local`                                     | Use `localStorage` or `sessionStorage` |
 | `serializer`     | `(value: T) => string` | `JSON.stringify` | Custom serializer                           |
 | `deserializer`   | `(value: string) => T` | `JSON.parse`     | Custom deserializer                         |
 
 ---
 
 ## Examples
+
+### Storage preference
+
+The `storageType` option is the preferred way to choose the persistence scope for a hook.
+
+- `storageType: "local"` (default): uses `localStorage`, so state persists across page reloads and browser tabs.
+- `storageType: "session"`: uses `sessionStorage`, so state is kept only within the current browser tab session.
+
+Use the storage preference whenever you want tab-scoped state instead of cross-tab persistence.
 
 ### Complete single-app demo (all features in one file)
 
@@ -125,13 +136,13 @@ import {
 } from "react-persist-state-hook";
 ```
 
-### Basic usage â€” persists across page reloads
+### Basic usage - persists across page reloads
 
 ```tsx
 const [username, setUsername] = usePersistentState("username", "");
 ```
 
-### With expiry â€” auto-clears after 30 minutes
+### With expiry - auto-clears after 30 minutes
 
 ```tsx
 const [token, setToken, clearToken] = usePersistentState("auth-token", null, {
@@ -152,7 +163,29 @@ const [count, setCount] = usePersistentState("count", 0, {
 });
 ```
 
-### Functional updater â€” works exactly like useState
+### With session storage (tab-scoped)
+
+```tsx
+const [temporaryValue, setTemporaryValue] = usePersistentState(
+  "temp-value",
+  "",
+  { storageType: "session" },
+);
+```
+
+Session storage keeps data only inside the current browser tab session, while `local` storage persists across page reloads and other tabs.
+
+If you want expiry or cross-tab sync behavior with `sessionStorage`, you can still pass both options together:
+
+```tsx
+const [tempToken, setTempToken] = usePersistentState("temp-token", null, {
+  storageType: "session",
+  expiryMinutes: 10,
+  syncAcrossTabs: false,
+});
+```
+
+### Functional updater - works exactly like useState
 
 ```tsx
 const [count, setCount] = usePersistentState("count", 0);
@@ -193,7 +226,7 @@ const [lastVisit, setLastVisit] = usePersistentState<Date>(
 );
 ```
 
-### SSR / Next.js â€” works without any extra setup
+### SSR / Next.js - works without any extra setup
 
 ```tsx
 // This works in a Next.js page or app router component
@@ -207,7 +240,7 @@ The hook detects the server environment and safely returns the default value dur
 
 ## How cross-tab sync works
 
-When `syncAcrossTabs` is enabled (the default), the hook listens to the browser's native `storage` event. This event fires automatically in all other tabs when localStorage is updated â€” so any state change in one tab is instantly reflected in every other open tab without any polling or websockets.
+When `syncAcrossTabs` is enabled (the default), the hook listens to the browser's native `storage` event. This event fires automatically in all other tabs when localStorage is updated - so any state change in one tab is instantly reflected in every other open tab without any polling or websockets.
 
 ```
 Tab A: setTheme("dark")  â†’  Tab B and Tab C automatically update to "dark"
@@ -238,6 +271,7 @@ const [user, setUser] = usePersistentState<User | null>("user", null);
 type PersistOptions<T> = {
   expiryMinutes?: number;
   syncAcrossTabs?: boolean; // default: true
+  storageType?: "local" | "session"; // default: "local"
   serializer?: (value: T) => string;
   deserializer?: (value: string) => T;
 };
@@ -302,7 +336,7 @@ Pull requests are welcome. For major changes please open an issue first to discu
 
 ## License
 
-MIT â€” see [LICENSE](./LICENSE) for details.
+MIT - see [LICENSE](./LICENSE) for details.
 
 ---
 

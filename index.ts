@@ -22,13 +22,20 @@ export interface PersistOptions<T> {
   syncAcrossTabs?: boolean;
 
   /**
-   * Custom serializer for the value before writing to localStorage.
+   * Underlying storage engine to persist state. `local` persists across tabs,
+   * while `session` keeps data within the same browser tab session.
+   * @default "local"
+   */
+  storageType?: StorageType;
+
+  /**
+   * Custom serializer for the value before writing to storage.
    * @default JSON.stringify
    */
   serializer?: (value: T) => string;
 
   /**
-   * Custom deserializer for the stored value when reading from localStorage.
+   * Custom deserializer for the stored value when reading from storage.
    * @default JSON.parse
    */
   deserializer?: (value: string) => T;
@@ -49,6 +56,8 @@ interface InitialState<T> {
   skipNextPersist: boolean;
 }
 
+export type StorageType = "local" | "session";
+
 type SetValue<T> = Dispatch<SetStateAction<T>>;
 
 const isServer = typeof window === "undefined";
@@ -61,15 +70,26 @@ function defaultDeserializer<T>(value: string): T {
   return JSON.parse(value) as T;
 }
 
+function getStorage(type: StorageType = "local"): Storage | null {
+  if (isServer) return null;
+  try {
+    return type === "session" ? window.sessionStorage : window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
 function toStoredValue<T>(
   raw: string,
-  deserializer: (value: string) => T
+  deserializer: (value: string) => T,
 ): StoredValue<T> | null {
   try {
     const parsed = JSON.parse(raw) as Partial<RawStoredValue>;
-    if (!parsed || typeof parsed !== "object" || !("value" in parsed)) return null;
+    if (!parsed || typeof parsed !== "object" || !("value" in parsed))
+      return null;
 
-    const expiresAt = typeof parsed.expiresAt === "number" ? parsed.expiresAt : null;
+    const expiresAt =
+      typeof parsed.expiresAt === "number" ? parsed.expiresAt : null;
     const rawValue = parsed.value;
 
     // Backward compatible: old payloads may have non-string "value".
@@ -84,10 +104,13 @@ function toStoredValue<T>(
 
 function readFromStorage<T>(
   key: string,
-  deserializer: (value: string) => T
+  deserializer: (value: string) => T,
+  storage: Storage | null,
 ): StoredValue<T> | null {
+  if (!storage) return null;
+
   try {
-    const raw = window.localStorage.getItem(key);
+    const raw = storage.getItem(key);
     if (!raw) return null;
     return toStoredValue(raw, deserializer);
   } catch {
@@ -105,23 +128,32 @@ function writeToStorage<T>(
   key: string,
   value: T,
   expiryMinutes: number | undefined,
-  serializer: (value: T) => string
+  serializer: (value: T) => string,
+  storage: Storage | null,
 ): void {
+  if (!storage) return;
+
   try {
     const payload = {
       value: serializer(value),
       expiresAt: getExpiryTimestamp(expiryMinutes),
     };
-    window.localStorage.setItem(key, JSON.stringify(payload));
+    storage.setItem(key, JSON.stringify(payload));
   } catch {
-    // localStorage may be unavailable (private mode, storage quota exceeded)
-    console.warn(`[react-persist-state] Failed to write key "${key}" to localStorage.`);
+    // Storage may be unavailable (private mode, quota exceeded)
+    console.warn(
+      `[react-persist-state] Failed to write key "${key}" to ${
+        storage === window.sessionStorage ? "sessionStorage" : "localStorage"
+      }.`,
+    );
   }
 }
 
-function removeFromStorage(key: string): void {
+function removeFromStorage(key: string, storage: Storage | null): void {
+  if (!storage) return;
+
   try {
-    window.localStorage.removeItem(key);
+    storage.removeItem(key);
   } catch {
     // silently fail
   }
@@ -134,19 +166,20 @@ function isExpired(expiresAt: number | null): boolean {
 function resolveInitialState<T>(
   key: string,
   defaultValue: T,
-  deserializer: (value: string) => T
+  deserializer: (value: string) => T,
+  storage: Storage | null,
 ): InitialState<T> {
   if (isServer) {
     return { value: defaultValue, skipNextPersist: false };
   }
 
-  const stored = readFromStorage<T>(key, deserializer);
+  const stored = readFromStorage<T>(key, deserializer, storage);
   if (!stored) {
     return { value: defaultValue, skipNextPersist: false };
   }
 
   if (isExpired(stored.expiresAt)) {
-    removeFromStorage(key);
+    removeFromStorage(key, storage);
     return { value: defaultValue, skipNextPersist: true };
   }
 
@@ -166,18 +199,25 @@ function resolveInitialState<T>(
 export function usePersistentState<T>(
   key: string,
   defaultValue: T,
-  options: PersistOptions<T> = {}
+  options: PersistOptions<T> = {},
 ): [T, SetValue<T>, () => void] {
   const {
     expiryMinutes,
     syncAcrossTabs = true,
+    storageType = "local",
     serializer = defaultSerializer,
     deserializer = defaultDeserializer,
   } = options;
 
+  const storage = getStorage(storageType);
   const initialStateRef = useRef<InitialState<T> | null>(null);
   if (!initialStateRef.current) {
-    initialStateRef.current = resolveInitialState(key, defaultValue, deserializer);
+    initialStateRef.current = resolveInitialState(
+      key,
+      defaultValue,
+      deserializer,
+      storage,
+    );
   }
 
   const [state, setStateRaw] = useState<T>(initialStateRef.current.value);
@@ -196,17 +236,17 @@ export function usePersistentState<T>(
       skipNextPersistRef.current = false;
       return;
     }
-    writeToStorage(key, state, expiryMinutes, serializer);
-  }, [key, state, expiryMinutes, serializer]);
+    writeToStorage(key, state, expiryMinutes, serializer, storage);
+  }, [key, state, expiryMinutes, serializer, storage]);
 
   useEffect(() => {
-    if (isServer || !syncAcrossTabs) return;
+    if (isServer || !syncAcrossTabs || storageType !== "local") return;
 
     function handleStorageEvent(event: StorageEvent) {
       if (event.key !== key) return;
 
       if (event.newValue === null) {
-        removeFromStorage(key);
+        removeFromStorage(key, storage);
         resetToDefault();
         return;
       }
@@ -215,7 +255,7 @@ export function usePersistentState<T>(
       if (!stored) return;
 
       if (isExpired(stored.expiresAt)) {
-        removeFromStorage(key);
+        removeFromStorage(key, storage);
         resetToDefault();
         return;
       }
@@ -225,36 +265,36 @@ export function usePersistentState<T>(
 
     window.addEventListener("storage", handleStorageEvent);
     return () => window.removeEventListener("storage", handleStorageEvent);
-  }, [key, syncAcrossTabs, deserializer, resetToDefault]);
+  }, [key, syncAcrossTabs, storageType, deserializer, resetToDefault, storage]);
 
   useEffect(() => {
     if (isServer || typeof expiryMinutes !== "number") return;
 
-    const stored = readFromStorage<T>(key, deserializer);
+    const stored = readFromStorage<T>(key, deserializer, storage);
     if (stored && isExpired(stored.expiresAt)) {
-      removeFromStorage(key);
+      removeFromStorage(key, storage);
       resetToDefault();
     }
-  }, [key, expiryMinutes, deserializer, resetToDefault]);
+  }, [key, expiryMinutes, deserializer, resetToDefault, storage]);
 
   // Live auto-expiry in the current tab.
   // Without this timer, expiry is only enforced on mount or storage events.
   useEffect(() => {
     if (isServer || typeof expiryMinutes !== "number") return;
 
-    const stored = readFromStorage<T>(key, deserializer);
+    const stored = readFromStorage<T>(key, deserializer, storage);
     if (!stored || typeof stored.expiresAt !== "number") return;
 
     const timeoutMs = stored.expiresAt - Date.now();
 
     if (timeoutMs <= 0) {
-      removeFromStorage(key);
+      removeFromStorage(key, storage);
       resetToDefault();
       return;
     }
 
     const timer = window.setTimeout(() => {
-      removeFromStorage(key);
+      removeFromStorage(key, storage);
       resetToDefault();
     }, timeoutMs);
 
@@ -265,14 +305,14 @@ export function usePersistentState<T>(
     setStateRaw((prev) =>
       typeof valueOrUpdater === "function"
         ? (valueOrUpdater as (prev: T) => T)(prev)
-        : valueOrUpdater
+        : valueOrUpdater,
     );
   }, []);
 
   const clear = useCallback(() => {
-    if (!isServer) removeFromStorage(key);
+    if (!isServer) removeFromStorage(key, storage);
     resetToDefault();
-  }, [key, resetToDefault]);
+  }, [key, resetToDefault, storage]);
 
   return [state, setState, clear];
 }

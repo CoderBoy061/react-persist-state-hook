@@ -6,6 +6,16 @@ function defaultSerializer(value) {
 function defaultDeserializer(value) {
     return JSON.parse(value);
 }
+function getStorage(type = "local") {
+    if (isServer)
+        return null;
+    try {
+        return type === "session" ? window.sessionStorage : window.localStorage;
+    }
+    catch (_a) {
+        return null;
+    }
+}
 function toStoredValue(raw, deserializer) {
     try {
         const parsed = JSON.parse(raw);
@@ -20,9 +30,11 @@ function toStoredValue(raw, deserializer) {
         return null;
     }
 }
-function readFromStorage(key, deserializer) {
+function readFromStorage(key, deserializer, storage) {
+    if (!storage)
+        return null;
     try {
-        const raw = window.localStorage.getItem(key);
+        const raw = storage.getItem(key);
         if (!raw)
             return null;
         return toStoredValue(raw, deserializer);
@@ -38,21 +50,25 @@ function getExpiryTimestamp(expiryMinutes) {
         return Date.now();
     return Date.now() + expiryMinutes * 60 * 1000;
 }
-function writeToStorage(key, value, expiryMinutes, serializer) {
+function writeToStorage(key, value, expiryMinutes, serializer, storage) {
+    if (!storage)
+        return;
     try {
         const payload = {
             value: serializer(value),
             expiresAt: getExpiryTimestamp(expiryMinutes),
         };
-        window.localStorage.setItem(key, JSON.stringify(payload));
+        storage.setItem(key, JSON.stringify(payload));
     }
     catch (_a) {
-        console.warn(`[react-persist-state] Failed to write key "${key}" to localStorage.`);
+        console.warn(`[react-persist-state] Failed to write key "${key}" to ${storage === window.sessionStorage ? "sessionStorage" : "localStorage"}.`);
     }
 }
-function removeFromStorage(key) {
+function removeFromStorage(key, storage) {
+    if (!storage)
+        return;
     try {
-        window.localStorage.removeItem(key);
+        storage.removeItem(key);
     }
     catch (_a) {
     }
@@ -60,25 +76,26 @@ function removeFromStorage(key) {
 function isExpired(expiresAt) {
     return typeof expiresAt === "number" && Date.now() > expiresAt;
 }
-function resolveInitialState(key, defaultValue, deserializer) {
+function resolveInitialState(key, defaultValue, deserializer, storage) {
     if (isServer) {
         return { value: defaultValue, skipNextPersist: false };
     }
-    const stored = readFromStorage(key, deserializer);
+    const stored = readFromStorage(key, deserializer, storage);
     if (!stored) {
         return { value: defaultValue, skipNextPersist: false };
     }
     if (isExpired(stored.expiresAt)) {
-        removeFromStorage(key);
+        removeFromStorage(key, storage);
         return { value: defaultValue, skipNextPersist: true };
     }
     return { value: stored.value, skipNextPersist: false };
 }
 export function usePersistentState(key, defaultValue, options = {}) {
-    const { expiryMinutes, syncAcrossTabs = true, serializer = defaultSerializer, deserializer = defaultDeserializer, } = options;
+    const { expiryMinutes, syncAcrossTabs = true, storageType = "local", serializer = defaultSerializer, deserializer = defaultDeserializer, } = options;
+    const storage = getStorage(storageType);
     const initialStateRef = useRef(null);
     if (!initialStateRef.current) {
-        initialStateRef.current = resolveInitialState(key, defaultValue, deserializer);
+        initialStateRef.current = resolveInitialState(key, defaultValue, deserializer, storage);
     }
     const [state, setStateRaw] = useState(initialStateRef.current.value);
     const skipNextPersistRef = useRef(initialStateRef.current.skipNextPersist);
@@ -93,16 +110,16 @@ export function usePersistentState(key, defaultValue, options = {}) {
             skipNextPersistRef.current = false;
             return;
         }
-        writeToStorage(key, state, expiryMinutes, serializer);
-    }, [key, state, expiryMinutes, serializer]);
+        writeToStorage(key, state, expiryMinutes, serializer, storage);
+    }, [key, state, expiryMinutes, serializer, storage]);
     useEffect(() => {
-        if (isServer || !syncAcrossTabs)
+        if (isServer || !syncAcrossTabs || storageType !== "local")
             return;
         function handleStorageEvent(event) {
             if (event.key !== key)
                 return;
             if (event.newValue === null) {
-                removeFromStorage(key);
+                removeFromStorage(key, storage);
                 resetToDefault();
                 return;
             }
@@ -110,7 +127,7 @@ export function usePersistentState(key, defaultValue, options = {}) {
             if (!stored)
                 return;
             if (isExpired(stored.expiresAt)) {
-                removeFromStorage(key);
+                removeFromStorage(key, storage);
                 resetToDefault();
                 return;
             }
@@ -118,30 +135,30 @@ export function usePersistentState(key, defaultValue, options = {}) {
         }
         window.addEventListener("storage", handleStorageEvent);
         return () => window.removeEventListener("storage", handleStorageEvent);
-    }, [key, syncAcrossTabs, deserializer, resetToDefault]);
+    }, [key, syncAcrossTabs, storageType, deserializer, resetToDefault, storage]);
     useEffect(() => {
         if (isServer || typeof expiryMinutes !== "number")
             return;
-        const stored = readFromStorage(key, deserializer);
+        const stored = readFromStorage(key, deserializer, storage);
         if (stored && isExpired(stored.expiresAt)) {
-            removeFromStorage(key);
+            removeFromStorage(key, storage);
             resetToDefault();
         }
-    }, [key, expiryMinutes, deserializer, resetToDefault]);
+    }, [key, expiryMinutes, deserializer, resetToDefault, storage]);
     useEffect(() => {
         if (isServer || typeof expiryMinutes !== "number")
             return;
-        const stored = readFromStorage(key, deserializer);
+        const stored = readFromStorage(key, deserializer, storage);
         if (!stored || typeof stored.expiresAt !== "number")
             return;
         const timeoutMs = stored.expiresAt - Date.now();
         if (timeoutMs <= 0) {
-            removeFromStorage(key);
+            removeFromStorage(key, storage);
             resetToDefault();
             return;
         }
         const timer = window.setTimeout(() => {
-            removeFromStorage(key);
+            removeFromStorage(key, storage);
             resetToDefault();
         }, timeoutMs);
         return () => window.clearTimeout(timer);
@@ -153,9 +170,9 @@ export function usePersistentState(key, defaultValue, options = {}) {
     }, []);
     const clear = useCallback(() => {
         if (!isServer)
-            removeFromStorage(key);
+            removeFromStorage(key, storage);
         resetToDefault();
-    }, [key, resetToDefault]);
+    }, [key, resetToDefault, storage]);
     return [state, setState, clear];
 }
 export default usePersistentState;

@@ -1,5 +1,5 @@
 ﻿import { useMemo, useState } from "react";
-import { usePersistentState } from "react-persist-state";
+import { usePersistentState } from "react-persist-state-hook";
 
 /**
  * FullFeaturesDemo (JSX version)
@@ -27,38 +27,80 @@ export default function FullFeaturesDemo() {
   // UI-only states: lets users change expiry time live with safer parsing.
   const [tokenExpiryMinutes, setTokenExpiryMinutes] = useState(0.05);
   const [tokenExpiryInput, setTokenExpiryInput] = useState("0.05");
+  const [storageType, setStorageType] = useState("local");
 
-  // 1) Basic string persistence with default options.
+  const storageOptions = useMemo(
+    () => ({
+      storageType,
+      syncAcrossTabs: storageType === "local",
+    }),
+    [storageType],
+  );
+
+  const noSyncOptions = useMemo(
+    () => ({
+      storageType,
+      syncAcrossTabs: false,
+    }),
+    [storageType],
+  );
+
+  // 1) Basic string persistence with selected storage options.
   // Parameters:
   // key          -> unique localStorage key
   // defaultValue -> fallback when nothing is stored or value is expired
   // options      -> optional options object
-  const [name, setName, clearName] = usePersistentState("demo:name", "Debabrata");
+  const [name, setName, clearName] = usePersistentState(
+    "demo:name",
+    "Debabrata",
+    storageOptions,
+  );
 
   // 2) Object persistence.
-  const [profile, setProfile, clearProfile] = usePersistentState("demo:profile", {
-    name: "Debabrata",
-    role: "developer",
-    darkMode: false,
-  });
+  const [profile, setProfile, clearProfile] = usePersistentState(
+    "demo:profile",
+    {
+      name: "Debabrata",
+      role: "developer",
+      darkMode: false,
+    },
+    storageOptions,
+  );
 
   // 3) Expiry + cross-tab sync together using options.
   // This shows how to pass `expiryMinutes` and modify it from UI state.
   const tokenOptions = useMemo(
     () => ({
+      ...storageOptions,
       expiryMinutes: tokenExpiryMinutes,
-      syncAcrossTabs: true,
     }),
-    [tokenExpiryMinutes]
+    [storageOptions, tokenExpiryMinutes],
+  );
+
+  const sessionStorageOptions = useMemo(
+    () => ({
+      storageType: "session",
+      syncAcrossTabs: false,
+    }),
+    [],
   );
 
   const [token, setToken, clearToken] = usePersistentState(
     "demo:token",
     null,
-    tokenOptions
+    tokenOptions,
   );
 
-  const tokenRaw = localStorage.getItem("demo:token");
+  const [sessionValue, setSessionValue, clearSessionValue] = usePersistentState(
+    "demo:session-value",
+    null,
+    sessionStorageOptions,
+  );
+
+  const tokenRaw =
+    storageType === "local"
+      ? localStorage.getItem("demo:token")
+      : sessionStorage.getItem("demo:token");
   const tokenRecord = tokenRaw ? JSON.parse(tokenRaw) : null;
   const tokenExpiresAtReadable =
     tokenRecord && tokenRecord.expiresAt != null
@@ -66,15 +108,15 @@ export default function FullFeaturesDemo() {
       : "null";
 
   // 4) Functional updater demo.
-  const [counter, setCounter, clearCounter] = usePersistentState("demo:counter", 0, {
-    syncAcrossTabs: true,
-  });
+  const [counter, setCounter, clearCounter] = usePersistentState(
+    "demo:counter",
+    0,
+    storageOptions,
+  );
 
   // 5) Same counter pattern, but cross-tab sync disabled.
   const [localOnlyCounter, setLocalOnlyCounter, clearLocalOnlyCounter] =
-    usePersistentState("demo:local-only-counter", 0, {
-      syncAcrossTabs: false,
-    });
+    usePersistentState("demo:local-only-counter", 0, noSyncOptions);
 
   // 6) Custom serializer/deserializer demo (Date value).
   const [lastVisit, setLastVisit, clearLastVisit] = usePersistentState(
@@ -83,16 +125,37 @@ export default function FullFeaturesDemo() {
     {
       serializer: dateSerializer,
       deserializer: dateDeserializer,
-    }
+    },
   );
 
   return (
-    <main style={{ fontFamily: "Arial, sans-serif", padding: 24, lineHeight: 1.5 }}>
+    <main
+      style={{ fontFamily: "Arial, sans-serif", padding: 24, lineHeight: 1.5 }}
+    >
       <h1>react-persist-state: Complete Feature Demo (JSX)</h1>
       <p>
-        Open this app in two tabs to test cross-tab sync. Refresh the page to verify
-        persistence.
+        Open this app in two tabs to test cross-tab sync. Refresh the page to
+        verify persistence.
       </p>
+
+      <section style={{ marginBottom: 24 }}>
+        <label style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <strong>Selected storage mode:</strong>
+          <select
+            value={storageType}
+            onChange={(e) => setStorageType(e.target.value)}
+            style={{ padding: 8, fontSize: 14 }}
+          >
+            <option value="local">Local Storage</option>
+            <option value="session">Session Storage</option>
+          </select>
+        </label>
+        <p style={{ marginTop: 12 }}>
+          {storageType === "local"
+            ? "Values persist across tabs and page reloads."
+            : "Values are scoped to this browser tab and clear when the tab closes."}
+        </p>
+      </section>
 
       <hr />
 
@@ -139,7 +202,11 @@ export default function FullFeaturesDemo() {
         >
           Cycle Role
         </button>{" "}
-        <button onClick={() => setProfile((prev) => ({ ...prev, darkMode: !prev.darkMode }))}>
+        <button
+          onClick={() =>
+            setProfile((prev) => ({ ...prev, darkMode: !prev.darkMode }))
+          }
+        >
           Toggle Dark Mode
         </button>{" "}
         <button onClick={clearProfile}>Clear</button>
@@ -171,18 +238,20 @@ export default function FullFeaturesDemo() {
           />
         </label>
         <p>
-          Current options: <code>{`{ expiryMinutes: ${tokenExpiryMinutes}, syncAcrossTabs: true }`}</code>
+          Current options:{" "}
+          <code>{`{ expiryMinutes: ${tokenExpiryMinutes}, syncAcrossTabs: true }`}</code>
         </p>
         <p>
-          Auto-clear happens after <strong>{Math.round(tokenExpiryMinutes * 60)} seconds</strong>.
-          For quick testing, keep this around <code>0.05</code> (about 3 seconds).
+          Auto-clear happens after{" "}
+          <strong>{Math.round(tokenExpiryMinutes * 60)} seconds</strong>. For
+          quick testing, keep this around <code>0.05</code> (about 3 seconds).
         </p>
         <p>
           Stored payload: <code>{tokenRaw ?? "null"}</code>
         </p>
         <p>
-          <code>expiresAt</code> (timestamp) is normal epoch milliseconds.
-          Human time: <strong>{tokenExpiresAtReadable}</strong>
+          <code>expiresAt</code> (timestamp) is normal epoch milliseconds. Human
+          time: <strong>{tokenExpiresAtReadable}</strong>
         </p>
         <button onClick={() => setToken(createToken())}>Create Token</button>{" "}
         <button onClick={clearToken}>Clear Token</button>
@@ -195,8 +264,12 @@ export default function FullFeaturesDemo() {
         <p>
           Counter: <strong>{counter}</strong>
         </p>
-        <button onClick={() => setCounter((prev) => prev + 1)}>Increment</button>{" "}
-        <button onClick={() => setCounter((prev) => prev - 1)}>Decrement</button>{" "}
+        <button onClick={() => setCounter((prev) => prev + 1)}>
+          Increment
+        </button>{" "}
+        <button onClick={() => setCounter((prev) => prev - 1)}>
+          Decrement
+        </button>{" "}
         <button onClick={() => setCounter(0)}>Set 0</button>{" "}
         <button onClick={clearCounter}>Clear</button>
       </section>
@@ -208,25 +281,45 @@ export default function FullFeaturesDemo() {
         <p>
           Local-only counter: <strong>{localOnlyCounter}</strong>
         </p>
-        <button onClick={() => setLocalOnlyCounter((prev) => prev + 1)}>Increment</button>{" "}
+        <button onClick={() => setLocalOnlyCounter((prev) => prev + 1)}>
+          Increment
+        </button>{" "}
         <button onClick={clearLocalOnlyCounter}>Clear</button>
         <p>
-          This one uses <code>syncAcrossTabs: false</code>, so changes stay in this tab.
+          This one uses <code>syncAcrossTabs: false</code>, so changes stay in
+          this tab.
         </p>
       </section>
 
       <hr />
 
       <section>
-        <h2>6) Custom Serializer/Deserializer (Date)</h2>
+        <h2>6) Session Storage (Tab-Scoped)</h2>
+        <p>
+          Session-scoped value: <strong>{sessionValue ?? "null"}</strong>
+        </p>
+        <button onClick={() => setSessionValue(`session-${Date.now()}`)}>
+          Set Session Value
+        </button>{" "}
+        <button onClick={clearSessionValue}>Clear Session</button>
+        <p>
+          Uses <code>storageType: "session"</code>, so the value persists only
+          within this browser tab session.
+        </p>
+      </section>
+
+      <hr />
+
+      <section>
+        <h2>7) Custom Serializer/Deserializer (Date)</h2>
         <p>
           Last visit: <strong>{lastVisit.toLocaleString()}</strong>
         </p>
         <button onClick={() => setLastVisit(new Date())}>Set Now</button>{" "}
         <button onClick={clearLastVisit}>Clear</button>
         <p>
-          Stored as ISO string via custom serializer, restored as <code>Date</code> via
-          custom deserializer.
+          Stored as ISO string via custom serializer, restored as{" "}
+          <code>Date</code> via custom deserializer.
         </p>
       </section>
 
@@ -235,9 +328,10 @@ export default function FullFeaturesDemo() {
       <section>
         <h2>Option Reference</h2>
         <pre style={{ background: "#f4f4f4", padding: 12, overflowX: "auto" }}>
-{`const options = {
+          {`const options = {
   expiryMinutes: 30,
   syncAcrossTabs: true, // default is true
+  storageType: "local", // or "session"
   serializer: (value) => JSON.stringify(value),
   deserializer: (value) => JSON.parse(value),
 };`}

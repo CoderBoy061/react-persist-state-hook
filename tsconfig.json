@@ -8,8 +8,14 @@
     "removeComments": true,
     "skipLibCheck": true,
     "moduleResolution": "Node",
-    "forceConsistentCasingInFileNames": true
+    "jsx": "react-jsx",
+    "baseUrl": ".",
+    "paths": {
+      "react-persist-state-hook": ["./index"]
+    },
+    "forceConsistentCasingInFileNames": true,
+    "types": ["jest", "node"]
   },
-  "include": ["index.ts"],
+  "include": ["index.ts", "examples"],
   "exclude": ["node_modules"]
 }
