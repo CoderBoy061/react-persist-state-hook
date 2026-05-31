@@ -1,4 +1,5 @@
-﻿import { renderHook, act } from "@testing-library/react";
+﻿/// <reference types="jest" />
+import { renderHook, act } from "@testing-library/react";
 import { usePersistentState } from "./index";
 
 const localStorageMock = (() => {
@@ -22,7 +23,9 @@ Object.defineProperty(window, "localStorage", {
   configurable: true,
 });
 
-function getStoredRecord(key: string): { value: unknown; expiresAt: number | null } | null {
+function getStoredRecord(
+  key: string,
+): { value: unknown; expiresAt: number | null } | null {
   const raw = localStorage.getItem(key);
   if (!raw) return null;
   return JSON.parse(raw) as { value: unknown; expiresAt: number | null };
@@ -39,10 +42,14 @@ function getStoredValue<T>(key: string): T | null {
   return record.value as T;
 }
 
-function setStoredValueWithExpiry<T>(key: string, value: T, expiresAt: number): void {
+function setStoredValueWithExpiry<T>(
+  key: string,
+  value: T,
+  expiresAt: number,
+): void {
   localStorage.setItem(
     key,
-    JSON.stringify({ value: JSON.stringify(value), expiresAt })
+    JSON.stringify({ value: JSON.stringify(value), expiresAt }),
   );
 }
 
@@ -57,7 +64,9 @@ afterEach(() => {
 
 describe("usePersistentState basic behavior", () => {
   test("returns default value when localStorage is empty", () => {
-    const { result } = renderHook(() => usePersistentState("test-key", "hello"));
+    const { result } = renderHook(() =>
+      usePersistentState("test-key", "hello"),
+    );
     expect(result.current[0]).toBe("hello");
   });
 
@@ -75,11 +84,11 @@ describe("usePersistentState basic behavior", () => {
   test("reads existing value from localStorage on mount", () => {
     localStorage.setItem(
       "existing-key",
-      JSON.stringify({ value: JSON.stringify("persisted"), expiresAt: null })
+      JSON.stringify({ value: JSON.stringify("persisted"), expiresAt: null }),
     );
 
     const { result } = renderHook(() =>
-      usePersistentState("existing-key", "default")
+      usePersistentState("existing-key", "default"),
     );
 
     expect(result.current[0]).toBe("persisted");
@@ -99,20 +108,27 @@ describe("usePersistentState basic behavior", () => {
   test("works with objects", () => {
     const defaultUser = { name: "Debabrata", role: "engineer" };
 
-    const { result } = renderHook(() => usePersistentState("user", defaultUser));
+    const { result } = renderHook(() =>
+      usePersistentState("user", defaultUser),
+    );
 
     act(() => {
       result.current[1]({ name: "Deb", role: "senior engineer" });
     });
 
     expect(result.current[0]).toEqual({ name: "Deb", role: "senior engineer" });
-    expect(getStoredValue("user")).toEqual({ name: "Deb", role: "senior engineer" });
+    expect(getStoredValue("user")).toEqual({
+      name: "Deb",
+      role: "senior engineer",
+    });
   });
 });
 
 describe("usePersistentState clear function", () => {
   test("clear() resets state to default value", () => {
-    const { result } = renderHook(() => usePersistentState("clear-test", "initial"));
+    const { result } = renderHook(() =>
+      usePersistentState("clear-test", "initial"),
+    );
 
     act(() => result.current[1]("changed"));
     expect(result.current[0]).toBe("changed");
@@ -123,7 +139,7 @@ describe("usePersistentState clear function", () => {
 
   test("clear() removes value from localStorage", () => {
     const { result } = renderHook(() =>
-      usePersistentState("clear-storage-test", "hello")
+      usePersistentState("clear-storage-test", "hello"),
     );
 
     act(() => result.current[1]("world"));
@@ -140,7 +156,7 @@ describe("usePersistentState expiry", () => {
     setStoredValueWithExpiry("expired-key", "old value", expiredTime);
 
     const { result } = renderHook(() =>
-      usePersistentState("expired-key", "default", { expiryMinutes: 10 })
+      usePersistentState("expired-key", "default", { expiryMinutes: 10 }),
     );
 
     expect(result.current[0]).toBe("default");
@@ -151,7 +167,7 @@ describe("usePersistentState expiry", () => {
     setStoredValueWithExpiry("expired-clean-key", "old", expiredTime);
 
     renderHook(() =>
-      usePersistentState("expired-clean-key", "default", { expiryMinutes: 10 })
+      usePersistentState("expired-clean-key", "default", { expiryMinutes: 10 }),
     );
 
     expect(localStorage.getItem("expired-clean-key")).toBeNull();
@@ -162,7 +178,7 @@ describe("usePersistentState expiry", () => {
     setStoredValueWithExpiry("valid-key", "still valid", futureTime);
 
     const { result } = renderHook(() =>
-      usePersistentState("valid-key", "default", { expiryMinutes: 60 })
+      usePersistentState("valid-key", "default", { expiryMinutes: 60 }),
     );
 
     expect(result.current[0]).toBe("still valid");
@@ -172,14 +188,16 @@ describe("usePersistentState expiry", () => {
     const before = Date.now();
 
     const { result } = renderHook(() =>
-      usePersistentState("expiry-write-test", "value", { expiryMinutes: 30 })
+      usePersistentState("expiry-write-test", "value", { expiryMinutes: 30 }),
     );
 
     act(() => result.current[1]("updated"));
 
     const record = getStoredRecord("expiry-write-test");
     expect(record?.expiresAt).toBeGreaterThan(before);
-    expect(record?.expiresAt).toBeLessThanOrEqual(before + 30 * 60 * 1000 + 100);
+    expect(record?.expiresAt).toBeLessThanOrEqual(
+      before + 30 * 60 * 1000 + 100,
+    );
   });
 
   test("auto-clears value after expiry without page refresh", () => {
@@ -188,7 +206,7 @@ describe("usePersistentState expiry", () => {
     const { result } = renderHook(() =>
       usePersistentState<string | null>("auto-expire-key", null, {
         expiryMinutes: 0.001,
-      })
+      }),
     );
 
     act(() => {
@@ -215,13 +233,16 @@ describe("usePersistentState cross-tab sync", () => {
 
   test("updates state when another tab changes the same key", () => {
     const { result } = renderHook(() =>
-      usePersistentState("sync-key", "original", { syncAcrossTabs: true })
+      usePersistentState("sync-key", "original", { syncAcrossTabs: true }),
     );
 
     act(() => {
       fireStorageEvent(
         "sync-key",
-        JSON.stringify({ value: JSON.stringify("from another tab"), expiresAt: null })
+        JSON.stringify({
+          value: JSON.stringify("from another tab"),
+          expiresAt: null,
+        }),
       );
     });
 
@@ -230,7 +251,9 @@ describe("usePersistentState cross-tab sync", () => {
 
   test("resets to default when another tab removes the key", () => {
     const { result } = renderHook(() =>
-      usePersistentState("sync-remove-key", "original", { syncAcrossTabs: true })
+      usePersistentState("sync-remove-key", "original", {
+        syncAcrossTabs: true,
+      }),
     );
 
     act(() => result.current[1]("changed"));
@@ -242,13 +265,13 @@ describe("usePersistentState cross-tab sync", () => {
 
   test("does not respond to other keys storage events", () => {
     const { result } = renderHook(() =>
-      usePersistentState("my-key", "mine", { syncAcrossTabs: true })
+      usePersistentState("my-key", "mine", { syncAcrossTabs: true }),
     );
 
     act(() => {
       fireStorageEvent(
         "other-key",
-        JSON.stringify({ value: JSON.stringify("not mine"), expiresAt: null })
+        JSON.stringify({ value: JSON.stringify("not mine"), expiresAt: null }),
       );
     });
 
@@ -257,13 +280,13 @@ describe("usePersistentState cross-tab sync", () => {
 
   test("does not sync when syncAcrossTabs is false", () => {
     const { result } = renderHook(() =>
-      usePersistentState("no-sync-key", "original", { syncAcrossTabs: false })
+      usePersistentState("no-sync-key", "original", { syncAcrossTabs: false }),
     );
 
     act(() => {
       fireStorageEvent(
         "no-sync-key",
-        JSON.stringify({ value: JSON.stringify("from tab"), expiresAt: null })
+        JSON.stringify({ value: JSON.stringify("from tab"), expiresAt: null }),
       );
     });
 
@@ -295,7 +318,10 @@ describe("usePersistentState custom serializer/deserializer", () => {
     const deserializer = jest.fn((val: string) => val.replace(/^enc:/, ""));
 
     const { result, unmount } = renderHook(() =>
-      usePersistentState("custom-serial", "hello", { serializer, deserializer })
+      usePersistentState("custom-serial", "hello", {
+        serializer,
+        deserializer,
+      }),
     );
 
     act(() => result.current[1]("world"));
@@ -307,7 +333,10 @@ describe("usePersistentState custom serializer/deserializer", () => {
     unmount();
 
     const { result: remounted } = renderHook(() =>
-      usePersistentState("custom-serial", "fallback", { serializer, deserializer })
+      usePersistentState("custom-serial", "fallback", {
+        serializer,
+        deserializer,
+      }),
     );
 
     expect(remounted.current[0]).toBe("world");
